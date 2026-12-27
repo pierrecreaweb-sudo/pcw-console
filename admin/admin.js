@@ -2541,8 +2541,6 @@
     return `<div class="page__head"><div><h1>${t}</h1><p>${sub}</p></div></div><div id="pcw-body"><p class="muted">Chargement…</p></div>`;
   }
   // Espace réservé à l'équipe PCW : aucune donnée de coach n'est chargée tant qu'on n'en ouvre pas un.
-  // CRM commercial 3D (prospects et clients) : page dédiée de la console, réservée aux administrateurs.
-  const CRM_URL = "https://console.pcwpadel.fr/admin/crm.html";
   function renderConsole() {
     const tab = S.ui.pcwTab || "overview";
     const d = S.pcw && S.pcw.dash;
@@ -2555,7 +2553,6 @@
       <aside class="side">
         <div class="side__brand"><span class="dot"></span><span>PCW PADEL COACH</span></div>
         <nav aria-label="Menu"><span class="nav-group">Console PCW</span>${items.map(link).join("")}
-          <a class="navlink" href="${CRM_URL}">${icon("cube")}<span>CRM commercial 3D</span></a>
           <span class="nav-group">Entrer dans le site d'un coach</span>
           <select class="coach-switch" id="open-coach" aria-label="Ouvrir le site d'un coach"><option value="">Choisir un coach…</option>${(S.coaches || []).map((c) =>
             `<option value="${c.id}">${esc(c.display_name)}</option>`).join("")}</select></nav>
@@ -2955,7 +2952,6 @@
       title: "Plus",
       body: `<div class="sheet-menu">
         <span class="sheet-menu__group">Console PCW</span>
-        <a href="${CRM_URL}">${icon("cube")} CRM commercial 3D</a>
         <button type="button" data-action="pcw-goto-push">${icon("bell")} Notifications</button>
         <a href="https://pcwpadel.fr/" target="_blank" rel="noopener">${icon("ext")} Page de vente pcwpadel.fr</a>
         <span class="sheet-menu__group">Entrer dans le site d'un coach</span>
