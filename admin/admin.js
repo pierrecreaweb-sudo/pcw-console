@@ -2305,6 +2305,8 @@
     pending: ["pending", "À démarrer"], active: ["confirmed", "Actif"], overdue: ["cancelled", "En retard"],
     cancelling: ["pending", "Résiliation demandée"], ended: ["neutral", "Terminé"],
   };
+  // Un coach en accès gratuit (case cochée dans sa fiche Abonnement) affiche « Accès gratuit » à la place de l'état d'abonnement.
+  const planOf = (bl) => (bl && bl.free_access ? ["confirmed", "Accès gratuit"] : (PLAN[bl && bl.plan_status] || PLAN.pending));
   const ST_LABEL = { live: ["confirmed", "En ligne"], draft: ["pending", "Brouillon"], suspended: ["cancelled", "Suspendu"] };
   const eur0 = (c) => ((c || 0) / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const dFr = (d) => d ? new Date(String(d).length === 10 ? d + "T12:00:00" : d).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "—";
@@ -2642,7 +2644,7 @@
       return `<button type="button" class="row row--wrap" data-action="pcw-coach" data-id="${c.id}">
         <span class="row__main"><span class="row__title">${esc(c.display_name)}${c.city ? ` <span class="muted" style="font-weight:500">· ${esc(c.city)}</span>` : ""}</span>
           <span class="row__sub">${esc(c.custom_domain || c.slug)} · ${c.bookings_30d} réservation${c.bookings_30d > 1 ? "s" : ""} (30 j)${flags.length ? " · " + esc(flags.join(", ")) : ""}</span></span>
-        <span class="row__end">${pill(...ST_LABEL[c.status] || ST_LABEL.draft)}${pill(...(PLAN[bl.plan_status] || PLAN.pending))}</span></button>`;
+        <span class="row__end">${pill(...ST_LABEL[c.status] || ST_LABEL.draft)}${pill(...planOf(bl))}</span></button>`;
     };
     return `<div class="toolbar"><button type="button" class="btn btn--primary" data-action="pcw-new">+ Nouveau coach</button></div>
       <section class="card" id="pcw-new" ${S.ui.pcwNew ? "" : "hidden"}><h2>Nouveau coach</h2>${newCoachFormHtml()}</section>
@@ -2657,6 +2659,8 @@
       <label class="field"><span>Adresse du site</span><input type="text" id="nc-slug" maxlength="40" placeholder="emma-roux" autocapitalize="off"></label>
       <label class="field"><span>Email du coach</span><input type="email" id="nc-email" placeholder="emma@exemple.fr"></label>
       <label class="field"><span>Domaine du site (facultatif)</span><input type="text" id="nc-domain" maxlength="100" placeholder="emma-roux.padelcoachs.fr" autocapitalize="off"></label>
+      <label class="field full" style="background:#f4f8e6;border-radius:10px;padding:12px 14px;color:#0e2a52"><span style="color:#0e2a52">Accès gratuit</span>
+        <span style="display:flex;align-items:center;gap:10px;font-weight:600"><input type="checkbox" id="nc-free" style="width:20px;height:20px;flex:none"> Ce coach ne paie rien. Il devra lire et accepter les conditions d'accès gratuit à sa première connexion.</span></label>
       <div class="full"><button type="submit" class="btn btn--dark">Créer le coach</button></div></form>`;
   }
   function bindNewCoach(root) {
@@ -2677,6 +2681,10 @@
       try {
         const r = await S.api.createCoach({ display_name: name.value.trim(), city: nc.querySelector("#nc-city").value.trim(),
           slug: slug.value.trim(), email: nc.querySelector("#nc-email").value.trim(), domain: dom.value.trim() });
+        if (nc.querySelector("#nc-free").checked) {
+          try { await S.api.adminSetBilling(r.coach_id, { free_access: true, plan_status: "active", monthly_cents: 0, commitment_months: 0 }); }
+          catch (err2) { toast("Coach créé, mais l'accès gratuit n'a pas pu être coché : " + errMsg(err2)); }
+        }
         S.coaches = await S.api.myCoaches();
         toast(r.invited ? "Coach créé, invitation envoyée" : "Coach créé en brouillon");
         S.ui.pcwNew = false;
@@ -2694,12 +2702,13 @@
       const late = bl.paid_until && bl.paid_until < ymdToday() && ["active", "overdue"].includes(bl.plan_status);
       return `<button type="button" class="row row--wrap" data-action="pcw-billing" data-id="${c.id}">
         <span class="row__main"><span class="row__title">${esc(c.display_name)}</span>
-          <span class="row__sub">${eur0(bl.monthly_cents)}/mois · ${bl.paid_until ? `payé jusqu'au ${dFr(bl.paid_until)}${late ? " (dépassé)" : ""}` : "aucun paiement noté"}</span></span>
-        <span class="row__end">${pill(...(PLAN[bl.plan_status] || PLAN.pending))}</span></button>`;
+          <span class="row__sub">${bl.free_access ? "Accès gratuit · " + (c.agreement ? "conditions acceptées le " + dFr(String(c.agreement.accepted_at).slice(0, 10)) : "conditions pas encore acceptées") : `${eur0(bl.monthly_cents)}/mois · ${bl.paid_until ? `payé jusqu'au ${dFr(bl.paid_until)}${late ? " (dépassé)" : ""}` : "aucun paiement noté"}`}</span></span>
+        <span class="row__end">${pill(...planOf(bl))}</span></button>`;
     };
     return `<div class="kpis kpis--stats">
         <div class="kpi"><span class="kpi__label">Revenu mensuel</span><span class="kpi__value">${eur0(d.mrr_cents)}</span><span class="kpi__sub">Abonnements actifs</span></div>
         <div class="kpi ${d.overdue.count ? "kpi--alert" : ""}"><span class="kpi__label">En retard</span><span class="kpi__value">${d.overdue.count ? eur0(d.overdue.cents) : "0"}</span><span class="kpi__sub">${d.overdue.count} abonnement${d.overdue.count > 1 ? "s" : ""}</span></div>
+        <div class="kpi"><span class="kpi__label">Accès gratuit</span><span class="kpi__value">${d.free_access || 0}</span><span class="kpi__sub">coach${(d.free_access || 0) > 1 ? "s" : ""} non facturé${(d.free_access || 0) > 1 ? "s" : ""}</span></div>
       </div>
       <p class="muted" style="margin:0 0 10px;font-size:13px">Suivi à la main jusqu'au paiement en ligne (lot 3). Ouvrez un coach pour noter un paiement ou modifier son contrat.</p>
       <section class="card">${list.length ? `<div class="rows">${list.map(row).join("")}</div>` : `<div class="empty">Aucun coach client.</div>`}</section>
@@ -2721,6 +2730,7 @@
       <section class="card" style="margin-top:12px"><h2>Paiement des factures <small>virement et carte Stripe</small></h2>
         <div class="form-grid">
           <label class="field"><span>IBAN</span><input type="text" id="st-iban" maxlength="60" value="${esc(st.iban || "")}" autocomplete="off"></label>
+          <label class="field"><span>Email affiché sur les factures</span><input type="email" id="st-mail" maxlength="120" value="${esc(st.contact_email || "")}" autocomplete="off"></label>
           <label class="field"><span>BIC</span><input type="text" id="st-bic" maxlength="20" value="${esc(st.bic || "")}" autocomplete="off"></label>
           <label class="field"><span>Banque (facultatif)</span><input type="text" id="st-bank" maxlength="80" value="${esc(st.bank_name || "")}"></label>
           <label class="field"><span>Mention libre (facultatif)</span><input type="text" id="st-note" maxlength="200" value="${esc(st.payment_note || "")}" placeholder="Ex. : référence à indiquer au virement"></label>
@@ -2732,7 +2742,7 @@
   // Facture imprimable : même visuel que les factures Pierre Créa Web (bandeau bleu avec logo, cadre « Facturé à »,
   // tableau, coordonnées bancaires, pied de page). Ouverte dans un nouvel onglet : Imprimer, puis « Enregistrer au format PDF ».
   const EMETTEUR = { nom: "P.C.W - Pierre Créa Web", adresse: "150 Route d'Agen, 82170 Grisolles", siret: "SIRET 108 153 982 00013",
-    email: "pierre.creaweb@gmail.com", tel: "06 45 33 43 28", site: "pierrecreaweb.fr" };
+    email: "", tel: "06 45 33 43 28", site: "pierrecreaweb.fr" }; // l'email d'émetteur vient du réglage « Email de contact » (settings.contact_email), pas du code
   // Lien Stripe de la facture : lien personnalisé, sinon celui de la mensualité / de la mise en place ; référence et email préremplis.
   function payUrlOf(i, st) {
     if (i.status !== "issued") return "";
@@ -2788,7 +2798,7 @@
       <div class="bar"><button class="pri" onclick="window.print()">Imprimer / enregistrer en PDF</button>${payUrl ? `<a class="pri" href="${esc(payUrl)}" target="_blank" rel="noopener">Payer par carte</a>` : ""}</div>
       <div class="page">
         <div class="band"><img class="logo" src="${esc(logo)}" alt=""><div class="ttl">FACTURE</div>
-          <div class="iss">${[EMETTEUR.nom, EMETTEUR.adresse, EMETTEUR.siret, EMETTEUR.email, "Tél : " + EMETTEUR.tel, EMETTEUR.site].map(esc).join("<br>")}</div></div>
+          <div class="iss">${[EMETTEUR.nom, EMETTEUR.adresse, EMETTEUR.siret, ((pay || {}).contact_email || ""), "Tél : " + EMETTEUR.tel, EMETTEUR.site].map(esc).join("<br>")}</div></div>
         ${stamp ? `<div class="stamp" style="color:${stamp[1]}">${stamp[0]}</div>` : ""}
         <div class="in">
           <div class="info">N° : ${esc(i.number)} &nbsp;&nbsp;&nbsp;&nbsp; Date : ${dFr(i.issued_on)} &nbsp;&nbsp;&nbsp;&nbsp; Échéance : ${dFr(i.due_on)}${period}</div>
@@ -2801,7 +2811,7 @@
           ${payBlock}
           <div class="cond"><b>Conditions :</b> contrat d'abonnement PCW Padel Coach et conditions générales de vente (pcwpadel.fr/cgv.html). Pas d'escompte pour paiement anticipé. En cas de retard de paiement : pénalités au taux de trois fois le taux d'intérêt légal et indemnité forfaitaire de 40 € pour frais de recouvrement.</div>
         </div>
-        <div class="foot">${[EMETTEUR.nom, EMETTEUR.adresse, EMETTEUR.siret, EMETTEUR.email, "Tél : " + EMETTEUR.tel, EMETTEUR.site].map(esc).join(" — ")}</div>
+        <div class="foot">${[EMETTEUR.nom, EMETTEUR.adresse, EMETTEUR.siret, ((pay || {}).contact_email || ""), "Tél : " + EMETTEUR.tel, EMETTEUR.site].map(esc).join(" — ")}</div>
       </div></body></html>`;
   }
   function openInvoice(i, pay) {
@@ -2842,7 +2852,7 @@
       body: `${opts.confirmDelete ? `<div class="confirm-box">Supprimer définitivement ${esc(c.display_name)} et toute sa configuration ? Impossible s'il a des réservations ou s'il est en ligne.
           <div class="btn-row"><button class="btn" data-action="pcw-coach" data-id="${id}">Non</button><button class="btn btn--dark" data-action="pcw-delete" data-id="${id}">Supprimer</button></div></div>` : ""}
         <dl class="kv">
-          <dt>Statut</dt><dd>${pill(...ST_LABEL[c.status] || ST_LABEL.draft)} ${pill(...(PLAN[bl.plan_status] || PLAN.pending))}</dd>
+          <dt>Statut</dt><dd>${pill(...ST_LABEL[c.status] || ST_LABEL.draft)} ${pill(...planOf(bl))}</dd>
           <dt>Site</dt><dd>${siteUrl ? `<a href="${esc(siteUrl)}" target="_blank" rel="noopener">${esc(c.custom_domain)}</a>` : `<span class="muted">Pas de domaine renseigné</span>`}</dd>
           ${siteUrl ? `<dt>Back-office</dt><dd><a href="${esc(siteUrl)}admin/" target="_blank" rel="noopener">${esc(c.custom_domain)}/admin/</a></dd>` : ""}
           <dt>Compte</dt><dd>${esc(c.owner_email || "—")}${c.invite_pending ? ` <span class="muted">· invitation non acceptée</span>` : c.last_sign_in_at ? ` <span class="muted">· dernière connexion ${esc(dFr(c.last_sign_in_at))}</span>` : ""}</dd>
@@ -2878,19 +2888,42 @@
     openDrawer({
       title: `Abonnement · ${c.display_name}`, wide: true,
       body: `<div class="form-grid">
+          <label class="field full" style="background:#f4f8e6;border-radius:10px;padding:12px 14px"><span>Accès gratuit</span>
+            <span style="display:flex;align-items:center;gap:10px;font-weight:600"><input type="checkbox" id="bf-free" style="width:20px;height:20px;flex:none" ${b.free_access ? "checked" : ""}> Ce coach ne paie rien (aucune facture, aucun suivi de paiement)</span></label>
           <label class="field"><span>État</span><select id="bf-plan">${Object.entries(PLAN).map(([k, v]) => `<option value="${k}" ${b.plan_status === k ? "selected" : ""}>${v[1]}</option>`).join("")}</select></label>
           <label class="field"><span>Mise en ligne le</span><input type="date" id="bf-live" value="${val(b.live_since)}"></label>
           <label class="field"><span>Engagement (mois)</span><input type="number" id="bf-commit" min="0" max="60" value="${b.commitment_months ?? 12}"></label>
+          ${b.free_access ? `<div class="field full"><span>Conditions d'accès gratuit</span><div style="padding:6px 0;font-weight:600">${c.agreement ? "Acceptées le " + dFr(String(c.agreement.accepted_at).slice(0, 10)) + " (version du " + esc(c.agreement.version) + ")" : "Pas encore acceptées : le coach les verra à sa prochaine connexion."}</div></div>` : ""}
           <div class="field"><span>Fin d'engagement</span><div style="padding:10px 0;font-weight:600">${ends}</div></div>
           <label class="field"><span>Abonnement (€ / mois)</span><input type="number" id="bf-monthly" min="0" step="0.01" value="${money(b.monthly_cents)}"></label>
           <label class="field"><span>Payé jusqu'au</span><input type="date" id="bf-paid" value="${val(b.paid_until)}"></label>
           <label class="field full"><span>Résiliation demandée le</span><input type="date" id="bf-cancel" value="${val(b.cancel_requested_at)}"></label>
           <label class="field full"><span>Notes internes</span><textarea id="bf-notes" rows="3" maxlength="2000">${esc(b.notes || "")}</textarea></label>
         </div>`,
-      foot: `        <button class="btn" data-action="inv-new" data-kind="monthly" data-id="${id}">Facturer le mois</button>
-        <button class="btn" data-action="pcw-paid-month" data-id="${id}">Noter 1 mois payé</button>
+      foot: `        <button class="btn" data-action="inv-new" data-kind="monthly" data-id="${id}" ${b.free_access ? "disabled" : ""}>Facturer le mois</button>
+        <button class="btn" data-action="pcw-paid-month" data-id="${id}" ${b.free_access ? "disabled" : ""}>Noter 1 mois payé</button>
         <button class="btn btn--primary" data-action="pcw-save-billing" data-id="${id}">Enregistrer</button>`,
     });
+    // La case « Accès gratuit » met à zéro le tarif et bloque la facturation ; en la décochant, le tarif standard revient.
+    setTimeout(() => {
+      const box = document.getElementById("bf-free");
+      if (!box) return;
+      const sync = () => {
+        const free = box.checked;
+        const set = (i, v) => { const el = document.getElementById(i); if (el) el.value = v; };
+        const lock = (i, on) => { const el = document.getElementById(i); if (el) el.disabled = on; };
+        if (free) {
+          set("bf-monthly", "0"); set("bf-commit", "0");
+          if (["pending", "overdue"].includes(gv("bf-plan"))) set("bf-plan", "active");
+        } else if (!parseFloat(gv("bf-monthly").replace(",", "."))) {
+          set("bf-monthly", "49"); set("bf-commit", "12");
+        }
+        ["bf-monthly", "bf-commit", "bf-paid"].forEach((i) => lock(i, free));
+        document.querySelectorAll('[data-action="inv-new"],[data-action="pcw-paid-month"]').forEach((x) => { x.disabled = free; });
+      };
+      box.addEventListener("change", sync);
+      if (box.checked) ["bf-monthly", "bf-commit", "bf-paid"].forEach((i) => { const el = document.getElementById(i); if (el) el.disabled = true; });
+    }, 0);
   }
 
   const gv = (id) => (document.getElementById(id) || {}).value || "";
@@ -2940,7 +2973,7 @@
     },
     "pcw-save-settings": async () => {
       try {
-        S.pcw.settings = await S.api.adminSetSettings({ iban: gv("st-iban"), bic: gv("st-bic"), bank_name: gv("st-bank"), payment_note: gv("st-note"), stripe_link_monthly: gv("st-link-m") });
+        S.pcw.settings = await S.api.adminSetSettings({ iban: gv("st-iban"), bic: gv("st-bic"), bank_name: gv("st-bank"), payment_note: gv("st-note"), contact_email: gv("st-mail"), stripe_link_monthly: gv("st-link-m") });
         toast("Coordonnées de paiement enregistrées");
       } catch (err) { toast(errMsg(err)); }
     },
@@ -2994,9 +3027,11 @@
     },
     "pcw-save-billing": async (el) => {
       const cents = (id) => Math.round((parseFloat(gv(id).replace(",", ".")) || 0) * 100);
+      const free = !!(document.getElementById("bf-free") || {}).checked;
       const patch = { plan_status: gv("bf-plan"), live_since: gv("bf-live"), commitment_months: parseInt(gv("bf-commit"), 10) || 0,
         monthly_cents: cents("bf-monthly"), paid_until: gv("bf-paid"),
-        cancel_requested_at: gv("bf-cancel"), notes: gv("bf-notes") };
+        cancel_requested_at: gv("bf-cancel"), notes: gv("bf-notes"), free_access: free };
+      if (free) { patch.monthly_cents = 0; patch.commitment_months = 0; patch.paid_until = ""; if (["pending", "overdue"].includes(patch.plan_status)) patch.plan_status = "active"; }
       try { await S.api.adminSetBilling(el.dataset.id, patch); toast("Abonnement enregistré"); closeDrawer(); await refreshPcw(); }
       catch (err) { toast(errMsg(err)); }
     },
