@@ -2659,8 +2659,8 @@
       <label class="field"><span>Adresse du site</span><input type="text" id="nc-slug" maxlength="40" placeholder="emma-roux" autocapitalize="off"></label>
       <label class="field"><span>Email du coach</span><input type="email" id="nc-email" placeholder="emma@exemple.fr"></label>
       <label class="field"><span>Domaine du site (facultatif)</span><input type="text" id="nc-domain" maxlength="100" placeholder="emma-roux.padelcoachs.fr" autocapitalize="off"></label>
-      <label class="field full" style="background:#f4f8e6;border-radius:10px;padding:12px 14px;color:#0e2a52"><span style="color:#0e2a52">Accès gratuit</span>
-        <span style="display:flex;align-items:center;gap:10px;font-weight:600"><input type="checkbox" id="nc-free" style="width:20px;height:20px;flex:none"> Ce coach ne paie rien. Il devra lire et accepter les conditions d'accès gratuit à sa première connexion.</span></label>
+      <label class="field full" style="background:#f4f8e6;border-radius:10px;padding:12px 14px;color:#0e2a52"><span style="color:#0e2a52;font-weight:700">Accès gratuit</span>
+        <span style="display:flex;align-items:center;gap:10px;font-weight:600;color:#0e2a52"><input type="checkbox" id="nc-free" style="width:20px;height:20px;flex:none"> Ce coach ne paie rien. Il devra lire et accepter les conditions d'accès gratuit à sa première connexion.</span></label>
       <div class="full"><button type="submit" class="btn btn--dark">Créer le coach</button></div></form>`;
   }
   function bindNewCoach(root) {
@@ -2888,8 +2888,8 @@
     openDrawer({
       title: `Abonnement · ${c.display_name}`, wide: true,
       body: `<div class="form-grid">
-          <label class="field full" style="background:#f4f8e6;border-radius:10px;padding:12px 14px"><span>Accès gratuit</span>
-            <span style="display:flex;align-items:center;gap:10px;font-weight:600"><input type="checkbox" id="bf-free" style="width:20px;height:20px;flex:none" ${b.free_access ? "checked" : ""}> Ce coach ne paie rien (aucune facture, aucun suivi de paiement)</span></label>
+          <label class="field full" style="background:#f4f8e6;border-radius:10px;padding:12px 14px;color:#0e2a52"><span style="color:#0e2a52;font-weight:700">Accès gratuit</span>
+            <span style="display:flex;align-items:center;gap:10px;font-weight:600;color:#0e2a52"><input type="checkbox" id="bf-free" style="width:20px;height:20px;flex:none" ${b.free_access ? "checked" : ""}> Ce coach ne paie rien (aucune facture, aucun suivi de paiement)</span></label>
           <label class="field"><span>État</span><select id="bf-plan">${Object.entries(PLAN).map(([k, v]) => `<option value="${k}" ${b.plan_status === k ? "selected" : ""}>${v[1]}</option>`).join("")}</select></label>
           <label class="field"><span>Mise en ligne le</span><input type="date" id="bf-live" value="${val(b.live_since)}"></label>
           <label class="field"><span>Engagement (mois)</span><input type="number" id="bf-commit" min="0" max="60" value="${b.commitment_months ?? 12}"></label>
