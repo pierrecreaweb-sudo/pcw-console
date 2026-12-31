@@ -2361,7 +2361,8 @@
     if (key === "more") return (NAV.counts.avis || 0) + (NAV.counts.factures || 0) + (NAV.counts.stages || 0);
     if (inConsole()) {
       const d = S.pcw && S.pcw.dash;
-      return Math.max(NAV.admin[key] || 0, key === "reviews" && d ? d.pending_testimonials || 0 : 0);
+      const newLeads = key === "leads" && S.pcw ? (S.pcw.leads || []).filter((l) => l.status === "nouveau").length : 0;
+      return Math.max(NAV.admin[key] || 0, key === "reviews" && d ? d.pending_testimonials || 0 : 0, newLeads);
     }
     const pending = key === "reservations" ? (S.bookings || []).filter((b) => b.status === "pending" && !isPast(b)).length : 0;
     const unread = key === "messages" ? (S.messages || []).filter((m) => m.status === "new").length : 0;
@@ -2537,7 +2538,8 @@
   }
 
   const PCW_TITLES = { overview: ["Vue d'ensemble", "Tous vos coachs en un coup d'œil."], coaches: ["Coachs", "Créer un coach, ouvrir sa fiche, entrer dans son espace."],
-    billing: ["Abonnements et factures", "Suivi des abonnements, factures et paiements."], reviews: ["Avis des coachs", "Avis sur PCW Padel Coach à valider avant publication."] };
+    billing: ["Abonnements et factures", "Suivi des abonnements, factures et paiements."], reviews: ["Avis des coachs", "Avis sur PCW Padel Coach à valider avant publication."],
+    leads: ["Demandes du site", "Coachs qui ont rempli le formulaire de pcwpadel.fr et veulent être rappelés."] };
   function viewPcw() {
     const [t, sub] = PCW_TITLES[S.ui.pcwTab || "overview"];
     return `<div class="page__head"><div><h1>${t}</h1><p>${sub}</p></div></div><div id="pcw-body"><p class="muted">Chargement…</p></div>`;
@@ -2548,7 +2550,7 @@
     const d = S.pcw && S.pcw.dash;
     const badgeFor = (k) => { const n = navCountOf(k); return n ? `<span class="badge">${n > 99 ? "99+" : n}</span>` : ""; };
     const hot = (k) => (navCountOf(k) ? " has-notif" : "");
-    const items = [["overview", "Vue d'ensemble", "home"], ["coaches", "Coachs", "users"], ["billing", "Abonnements", "list"], ["reviews", "Avis des coachs", "star"]];
+    const items = [["overview", "Vue d'ensemble", "home"], ["coaches", "Coachs", "users"], ["billing", "Abonnements", "list"], ["leads", "Demandes du site", "mail"], ["reviews", "Avis des coachs", "star"]];
     const link = ([k, l, ic]) => `<a class="navlink${hot(k)}" href="#pcw" data-navkey="${k}" data-action="pcw-tab" data-tab="${k}" ${tab === k ? 'aria-current="page"' : ""}>${icon(ic)}<span>${l}</span>${badgeFor(k)}</a>`;
     const tabBtn = ([k, l, ic]) => `<a class="tab${hot(k)}" href="#pcw" data-navkey="${k}" data-action="pcw-tab" data-tab="${k}" ${tab === k ? 'aria-current="page"' : ""}>${icon(ic)}<span>${k === "overview" ? "Ensemble" : k === "reviews" ? "Avis" : k === "billing" ? "Factures" : l}</span>${badgeFor(k)}</a>`;
     app.innerHTML = `<div class="shell shell--console">
@@ -2586,15 +2588,15 @@
     renderPcwBody();
   };
   async function loadPcw() {
-    const [dash, coaches, invoices, settings] = await Promise.all([S.api.adminDashboard(), S.api.adminCoaches(), S.api.adminInvoices(), S.api.adminGetSettings()]);
-    S.pcw = { dash, coaches, invoices, settings };
+    const [dash, coaches, invoices, settings, leads] = await Promise.all([S.api.adminDashboard(), S.api.adminCoaches(), S.api.adminInvoices(), S.api.adminGetSettings(), S.api.adminSalesLeads().catch(() => [])]);
+    S.pcw = { dash, coaches, invoices, settings, leads };
   }
   async function refreshPcw() { try { await loadPcw(); } catch (e) { toast(errMsg(e)); } renderPcwBody(); }
   function renderPcwBody() {
     const box = document.getElementById("pcw-body");
     if (!box || !S.pcw) return;
     const t = S.ui.pcwTab || "overview";
-    box.innerHTML = t === "coaches" ? pcwCoachesHtml() : t === "billing" ? pcwBillingHtml() : t === "reviews"
+    box.innerHTML = t === "leads" ? pcwLeadsHtml() : t === "coaches" ? pcwCoachesHtml() : t === "billing" ? pcwBillingHtml() : t === "reviews"
       ? `<section class="card" id="pcw-avis-admin"><h2>Avis des coachs</h2><p class="muted" style="margin:0">Chargement…</p></section>` : pcwOverviewHtml();
     if (t === "reviews") loadTestimonialsAdmin(document);
     if (t === "coaches") bindNewCoach(box);
@@ -2604,6 +2606,26 @@
     }
   }
 
+  const LEAD_STATUS = { nouveau: "Nouveau", rappele: "Rappelé", en_cours: "En discussion", signe: "Signé", perdu: "Sans suite" };
+  function pcwLeadsHtml() {
+    const list = (S.pcw && S.pcw.leads) || [];
+    if (!list.length) return `<section class="card"><p class="muted" style="margin:0">Aucune demande pour l'instant. Elles arrivent ici (et par email) dès qu'un coach remplit le formulaire de pcwpadel.fr.</p></section>`;
+    const waiting = list.filter((l) => l.status === "nouveau").length;
+    const rank = { nouveau: 0, en_cours: 1, rappele: 2, signe: 3, perdu: 4 };
+    const sorted = list.slice().sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || String(b.created_at).localeCompare(String(a.created_at)));
+    return `<section class="card"><h2>Demandes <small>${waiting ? `${waiting} à rappeler` : "toutes traitées"}</small></h2>${sorted.map((l) => {
+      const p = l.payload || {};
+      const tel = String(p.telephone || "").replace(/[^\d+]/g, "");
+      const det = [["Club(s)", p.clubs], ["Statut", p.statut], ["Séances/semaine", p.seances_semaine], ["Réservations", p.reservation_actuelle], ["Site actuel", p.site_actuel], ["Instagram", p.instagram], ["Priorité", p.message], ["Rappel", p.rappel]]
+        .filter(([, v]) => v).map(([k, v]) => `<li><b>${esc(k)} :</b> ${esc(v)}</li>`).join("");
+      const stCls = l.status === "nouveau" ? "pending" : l.status === "signe" ? "confirmed" : l.status === "perdu" ? "cancelled" : "neutral";
+      return `<div class="t-admin"><div class="t-admin__head"><b>${esc(p.prenom)} ${esc(p.nom)}</b>${pill(stCls, LEAD_STATUS[l.status] || l.status)}</div>
+        <p class="muted" style="margin:0 0 6px;font-size:13px">${esc(p.ville)} · reçue le ${esc(dFr(l.created_at))}${l.admin_mail_sent ? "" : " · email non envoyé"}</p>
+        <ul style="margin:0 0 10px;padding-left:18px;font-size:14px;line-height:1.5">${det}</ul>
+        <div class="btn-row"><a class="btn btn--sm btn--primary" href="tel:${esc(tel)}">Appeler ${esc(p.telephone)}</a><a class="btn btn--sm" href="mailto:${esc(p.email)}">Écrire</a></div>
+        <div class="btn-row" style="margin-top:8px">${Object.entries(LEAD_STATUS).filter(([k]) => k !== l.status).map(([k, v]) => `<button type="button" class="btn btn--sm" data-action="lead-status" data-id="${l.id}" data-status="${k}">${esc(v)}</button>`).join("")}</div></div>`;
+    }).join("")}</section>`;
+  }
   function pcwOverviewHtml() {
     const d = S.pcw.dash, c = d.coaches, b = d.bookings;
     const diff = b.month - b.last_month;
@@ -2933,7 +2955,16 @@
       closeDrawer();
       if (currentView() !== "pcw") { location.hash = "pcw"; return; }
       render();
-      if (["overview", "billing"].includes(S.ui.pcwTab) && S.pcw) refreshPcw();
+      if (["overview", "billing", "leads"].includes(S.ui.pcwTab) && S.pcw) refreshPcw();
+    },
+    "lead-status": async (el) => {
+      try {
+        await S.api.adminSetLeadStatus(el.dataset.id, el.dataset.status);
+        const l = ((S.pcw && S.pcw.leads) || []).find((x) => x.id === el.dataset.id);
+        if (l) l.status = el.dataset.status;
+        renderPcwBody(); render();
+        toast("Statut mis à jour");
+      } catch (e) { toast(errMsg(e)); }
     },
     "pcw-new": () => { S.ui.pcwNew = !S.ui.pcwNew; const s = document.getElementById("pcw-new"); if (s) s.hidden = !S.ui.pcwNew; },
     "inv-new": (el) => invoiceDrawer(el.dataset.id, el.dataset.kind),

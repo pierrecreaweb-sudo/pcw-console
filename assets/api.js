@@ -137,6 +137,8 @@
       // ---- console PCW (équipe PCW seulement)
       adminDashboard: async () => unwrap(await sb.rpc("admin_dashboard")),
       adminCoaches: async () => unwrap(await sb.rpc("admin_coaches")) || [],
+      adminSalesLeads: async () => unwrap(await sb.rpc("admin_sales_leads")) || [],
+      adminSetLeadStatus: async (id, status) => unwrap(await sb.rpc("admin_set_lead_status", { p_id: id, p_status: status })),
       adminSetBilling: async (coachId, patch) => unwrap(await sb.rpc("admin_set_billing", { p_coach_id: coachId, p_patch: patch })),
       adminDeleteCoach: async (coachId) => { unwrap(await sb.rpc("admin_delete_coach", { p_coach_id: coachId })); },
       adminInvoices: async (coachId) => unwrap(await sb.rpc("admin_invoices", { p_coach_id: coachId || null })) || [],
@@ -607,6 +609,8 @@
       isPlatformAdmin: async () => delay(true),
       // ---- console PCW (démo)
       adminCoaches: () => demoAdminCoaches(),
+      adminSalesLeads: async () => delay([]),
+      adminSetLeadStatus: async () => delay(null),
       adminDashboard: async () => {
         const list = await demoAdminCoaches();
         const bk = (db.bookings || []).filter((b) => ["pending", "confirmed", "completed", "no_show"].includes(b.status));
